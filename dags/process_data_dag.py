@@ -30,6 +30,15 @@ logger = logging.getLogger(__name__)
     tags=["reviews", "etl", "taskflow"],
 )
 def process_reviews_pipeline():
+    """Main DAG for processing raw review data.
+
+    This pipeline monitors the raw data directory for incoming CSV files,
+    checks if they contain valid data, transforms the data in multiple steps,
+    and finally triggers the downstream dataset to load into MongoDB.
+
+    :return: None
+    :rtype: None
+    """
 
     wait_for_file = FileSensor(
         task_id="wait_for_file",
@@ -41,6 +50,15 @@ def process_reviews_pipeline():
 
     @task.branch(task_id="branch_check_empty")
     def check_file_empty_tf() -> str:
+        """Checks if the raw data file is empty to determine the next branch.
+
+        Finds the first available CSV in the raw directory. If it is empty
+        or missing, it routes to `log_empty_file`. Otherwise, it proceeds
+        to `transform_group.prepare_data`.
+
+        :return: Task ID of the next task to execute.
+        :rtype: str
+        """
         raw_data_dir = settings.raw_data_dir
         files = glob.glob(os.path.join(raw_data_dir, "*.csv"))
 
@@ -76,9 +94,22 @@ def process_reviews_pipeline():
 
     @task_group(group_id="transform_group")
     def transform_group_tf():
+        """Groups all data transformation tasks into a single TaskGroup.
+
+        Includes data preparation, null replacement, chronological sorting,
+        and content cleaning.
+
+        :return: None
+        :rtype: None
+        """
 
         @task(task_id="prepare_data")
         def prepare_data_step() -> str:
+            """Initializes data preparation by loading the file and renaming columns.
+
+            :return: The absolute path to the processed output file.
+            :rtype: str
+            """
             from airflow.operators.python import get_current_context
             ti = get_current_context()['ti']
             input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
@@ -94,18 +125,41 @@ def process_reviews_pipeline():
 
         @task(task_id="replace_nulls")
         def replace_nulls_step(output_path: str) -> str:
+            """Replaces null values and NaNs with a standardized replacement string.
+
+            :param output_path: Path to the processed CSV file.
+            :type output_path: str
+            :return: The absolute path to the processed output file.
+            :rtype: str
+            """
             transformer = ReviewDataTransformer(output_path=output_path)
             transformer.replace_nulls()
             return output_path
 
         @task(task_id="sort_by_date")
         def sort_by_date_step(output_path: str) -> str:
+            """Sorts the dataset chronologically based on the created_date column.
+
+            :param output_path: Path to the processed CSV file.
+            :type output_path: str
+            :return: The absolute path to the processed output file.
+            :rtype: str
+            """
             transformer = ReviewDataTransformer(output_path=output_path)
             transformer.sort_by_date()
             return output_path
 
         @task(task_id="clean_content", outlets=[PROCESSED_DATASET])
         def clean_content_step(output_path: str):
+            """Cleans the review content by removing emojis and special characters.
+            
+            After successful cleaning, the original raw file is archived.
+
+            :param output_path: Path to the processed CSV file.
+            :type output_path: str
+            :return: None
+            :rtype: None
+            """
             from airflow.operators.python import get_current_context
             ti = get_current_context()['ti']
             input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')

@@ -24,9 +24,22 @@ logger = logging.getLogger(__name__)
     tags=["reviews", "mongodb", "taskflow"],
 )
 def load_reviews_to_mongo_pipeline():
+    """DAG pipeline for loading processed review data into MongoDB.
+
+    Triggered automatically when the PROCESSED_DATASET is updated by the
+    upstream ETL DAG.
+
+    :return: None
+    :rtype: None
+    """
 
     @task(task_id="load_processed_data_to_mongo")
     def load_processed_data_to_mongo_step():
+        """Executes the data loading service to push records into MongoDB.
+
+        :return: None
+        :rtype: None
+        """
         logger.info("Starting TaskFlow worker for MongoDB load.")
         load_to_mongo()
 
