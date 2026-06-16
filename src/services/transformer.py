@@ -27,8 +27,8 @@ class ReviewDataTransformer:
         :param output_path: Path to the output file. If None, uses path from settings.
         :type output_path: str or None, optional
         """
-        self.input_path = input_path or settings.raw_data_path
-        self.output_path = output_path or settings.processed_data_path
+        self.input_path = input_path or settings.raw_data_dir
+        self.output_path = output_path or settings.processed_data_dir
 
     def prepare_data(self) -> None:
         """Loads the CSV file into a DataFrame. Renames the 'at' column to 'created_date'.

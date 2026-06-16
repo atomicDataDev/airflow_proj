@@ -4,53 +4,72 @@ DAG for processing raw review data.
 
 import logging
 import os
-import sys
-from datetime import datetime
+import shutil
+from datetime import datetime, timedelta
 
 from airflow import DAG, Dataset
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import BranchPythonOperator, PythonOperator
 from airflow.sensors.filesystem import FileSensor
 from airflow.utils.task_group import TaskGroup
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src import settings
 from src.services import ReviewDataTransformer, check_file_empty
 
-PROCESSED_DATASET = Dataset(settings.processed_data_path)
+PROCESSED_DATASET = Dataset(settings.processed_data_dir)
 
 logger = logging.getLogger(__name__)
 
 
-def run_prepare_data():
-    transformer = ReviewDataTransformer()
+def run_prepare_data(**kwargs):
+    ti = kwargs['ti']
+    input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
+    filename = os.path.basename(input_path)
+    output_path = os.path.join(settings.processed_data_dir, f"processed_{filename}")
+    ti.xcom_push(key="processed_file", value=output_path)
+    transformer = ReviewDataTransformer(input_path=input_path, output_path=output_path)
     transformer.prepare_data()
 
-def run_replace_nulls():
-    transformer = ReviewDataTransformer()
+def run_replace_nulls(**kwargs):
+    ti = kwargs['ti']
+    output_path = ti.xcom_pull(task_ids='transform_group.prepare_data', key='processed_file')
+    transformer = ReviewDataTransformer(output_path=output_path)
     transformer.replace_nulls()
 
-def run_sort_by_date():
-    transformer = ReviewDataTransformer()
+def run_sort_by_date(**kwargs):
+    ti = kwargs['ti']
+    output_path = ti.xcom_pull(task_ids='transform_group.prepare_data', key='processed_file')
+    transformer = ReviewDataTransformer(output_path=output_path)
     transformer.sort_by_date()
 
-def run_clean_content():
-    transformer = ReviewDataTransformer()
+def run_clean_content(**kwargs):
+    ti = kwargs['ti']
+    input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
+    output_path = ti.xcom_pull(task_ids='transform_group.prepare_data', key='processed_file')
+    transformer = ReviewDataTransformer(output_path=output_path)
     transformer.clean_content()
 
+    if os.path.exists(input_path):
+        filename = os.path.basename(input_path)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        archive_filename = f"{timestamp}_{filename}"
+        archive_path = os.path.join(settings.archive_raw_dir, archive_filename)
+        
+        shutil.move(input_path, archive_path)
+        print(f"Original file archived securely to: {archive_path}")
 
 with DAG(
     dag_id="process_reviews_data",
     start_date=datetime(2026, 6, 15),
-    schedule_interval=None,
+    schedule_interval=timedelta(minutes=1), 
     catchup=False,
+    max_active_runs=1,
     tags=["reviews", "etl"],
 ) as dag:
 
     wait_for_file = FileSensor(
         task_id="wait_for_file",
         fs_conn_id="fs_default",
-        filepath=settings.raw_data_path,
+        filepath=f"{settings.raw_data_dir}/*.csv",
         poke_interval=60,
         timeout=600,
         mode="reschedule",
@@ -63,7 +82,16 @@ with DAG(
 
     log_empty = BashOperator(
         task_id="log_empty_file",
-        bash_command='echo "$(date): File is empty or contains no data" >> %s' % settings.empty_files_log_path,
+        bash_command="""
+    FILE_PATH="{{ ti.xcom_pull(task_ids='branch_check_empty', key='current_file') }}"
+    FILENAME=$(basename "$FILE_PATH")
+    TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+    ARCHIVE_PATH="/opt/airflow/data/archive/empty_${TIMESTAMP}_${FILENAME}"
+    
+    echo "$(date): File $FILENAME is empty or invalid" >> /opt/airflow/logs/empty_files.log
+    
+    mv "$FILE_PATH" "$ARCHIVE_PATH"
+    """
     )
 
     with TaskGroup(group_id="transform_group") as transform_group:

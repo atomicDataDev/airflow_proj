@@ -13,8 +13,11 @@ class Settings(BaseSettings):
     mongo_db_name: str
     mongo_collection_name: str
 
-    raw_data_path: str
-    processed_data_path: str
+    raw_data_dir: str 
+    processed_data_dir: str
+    archive_raw_dir: str
+    archive_processed_dir: str
+
     empty_files_log_path: str = "/opt/airflow/logs/empty_files.log"
 
     null_replacement_value: str = "-"
