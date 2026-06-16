@@ -1,0 +1,5 @@
+pandas
+pymongo
+pydantic
+pydantic-settings
+apache-airflow-providers-mongo
