@@ -41,9 +41,9 @@ def process_reviews_pipeline():
 
     @task.branch(task_id="branch_check_empty")
     def check_file_empty_tf() -> str:
-        raw_data_dir = os.path.dirname(settings.raw_data_path)
+        raw_data_dir = settings.raw_data_dir
         files = glob.glob(os.path.join(raw_data_dir, "*.csv"))
-        
+
         if not files:
             return "log_empty_file"
             
@@ -60,12 +60,16 @@ def process_reviews_pipeline():
 
     log_empty = BashOperator(
         task_id="log_empty_file",
+        env={
+            "LOG_PATH": settings.empty_files_log_path,
+            "ARCHIVE_DIR": settings.archive_raw_dir,
+        },
         bash_command="""
         FILE_PATH="{{ ti.xcom_pull(task_ids='branch_check_empty', key='current_file') }}"
         FILENAME=$(basename "$FILE_PATH")
-        TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-        ARCHIVE_PATH="/opt/airflow/data/archive/empty_${TIMESTAMP}_${FILENAME}"
-        echo "$(date): File $FILENAME is empty" >> /opt/airflow/logs/empty_files.log
+        ARCHIVE_PATH="${ARCHIVE_DIR}/$(date +%Y%m%d_%H%M%S)_${FILENAME}"
+
+        echo "$(date): File $FILENAME is empty or invalid. Moved to $ARCHIVE_PATH" >> "$LOG_PATH"
         mv "$FILE_PATH" "$ARCHIVE_PATH"
         """
     )
@@ -80,7 +84,7 @@ def process_reviews_pipeline():
             input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
             
             filename = os.path.basename(input_path)
-            processed_dir = os.path.dirname(settings.processed_data_path)
+            processed_dir = os.path.dirname(settings.processed_data_dir)
             output_path = os.path.join(processed_dir, f"processed_{filename}")
             
             transformer = ReviewDataTransformer(input_path=input_path, output_path=output_path)
