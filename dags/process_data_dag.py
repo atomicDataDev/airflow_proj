@@ -63,6 +63,7 @@ with DAG(
     schedule_interval=timedelta(minutes=1), 
     catchup=False,
     max_active_runs=1,
+    max_active_tasks=1,
     tags=["reviews", "etl"],
 ) as dag:
 
