@@ -16,6 +16,11 @@ logger = logging.getLogger(__name__)
 def load_to_mongo(**kwargs) -> None:
     """Scans the processed directory, reads all processed CSVs, 
     loads validated records into MongoDB, and archives the files.
+
+    :param kwargs: Airflow context arguments.
+    :type kwargs: dict
+    :return: None
+    :rtype: None
     """
     processed_dir = settings.processed_data_dir
     archive_dir = settings.archive_processed_dir
