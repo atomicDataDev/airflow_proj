@@ -71,7 +71,6 @@ with DAG(
         fs_conn_id="fs_default",
         filepath=f"{settings.raw_data_dir}/*.csv",
         poke_interval=60,
-        timeout=600,
         mode="reschedule",
     )
 
