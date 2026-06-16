@@ -3,18 +3,14 @@ DAG for loading processed review data into MongoDB.
 """
 
 import logging
-import os
-import sys
 from datetime import datetime
 
 from airflow import DAG, Dataset
 from airflow.operators.python import PythonOperator
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src import settings
 from src.services import load_to_mongo
 
-PROCESSED_DATASET = Dataset(settings.processed_data_path)
+PROCESSED_DATASET = Dataset(settings.processed_data_dir)
 
 logger = logging.getLogger(__name__)
 
