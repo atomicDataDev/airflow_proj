@@ -21,6 +21,17 @@ logger = logging.getLogger(__name__)
 
 
 def run_prepare_data(**kwargs):
+    """Executes the data preparation step of the transformation process.
+
+    Pulls the input file path from XCom, generates the output path,
+    initializes the ReviewDataTransformer, and runs the prepare_data method.
+    The output path is pushed to XCom for downstream tasks.
+
+    :param kwargs: Airflow context arguments.
+    :type kwargs: dict
+    :return: None
+    :rtype: None
+    """
     ti = kwargs['ti']
     input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
     filename = os.path.basename(input_path)
@@ -30,18 +41,49 @@ def run_prepare_data(**kwargs):
     transformer.prepare_data()
 
 def run_replace_nulls(**kwargs):
+    """Executes the null replacement step of the transformation process.
+
+    Pulls the processed file path from XCom, initializes the
+    ReviewDataTransformer, and runs the replace_nulls method.
+
+    :param kwargs: Airflow context arguments.
+    :type kwargs: dict
+    :return: None
+    :rtype: None
+    """
     ti = kwargs['ti']
     output_path = ti.xcom_pull(task_ids='transform_group.prepare_data', key='processed_file')
     transformer = ReviewDataTransformer(output_path=output_path)
     transformer.replace_nulls()
 
 def run_sort_by_date(**kwargs):
+    """Executes the date sorting step of the transformation process.
+
+    Pulls the processed file path from XCom, initializes the
+    ReviewDataTransformer, and runs the sort_by_date method.
+
+    :param kwargs: Airflow context arguments.
+    :type kwargs: dict
+    :return: None
+    :rtype: None
+    """
     ti = kwargs['ti']
     output_path = ti.xcom_pull(task_ids='transform_group.prepare_data', key='processed_file')
     transformer = ReviewDataTransformer(output_path=output_path)
     transformer.sort_by_date()
 
 def run_clean_content(**kwargs):
+    """Executes the content cleaning step and archives the original file.
+
+    Pulls the necessary file paths from XCom, initializes the
+    ReviewDataTransformer, and runs the clean_content method. After successful
+    cleaning, the original raw file is moved to the archive directory.
+
+    :param kwargs: Airflow context arguments.
+    :type kwargs: dict
+    :return: None
+    :rtype: None
+    """
     ti = kwargs['ti']
     input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
     output_path = ti.xcom_pull(task_ids='transform_group.prepare_data', key='processed_file')
