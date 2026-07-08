@@ -11,7 +11,7 @@ from src import settings
 from src.services import load_to_mongo
 
 
-PROCESSED_DATASET = Dataset(settings.processed_data_dir)
+PROCESSED_DATASET = Dataset(f"file://{settings.processed_data_dir}")
 
 logger = logging.getLogger(__name__)
 

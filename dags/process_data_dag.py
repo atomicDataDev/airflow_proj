@@ -17,7 +17,7 @@ from src.services import ReviewDataTransformer
 import glob
 import pandas as pd
 
-PROCESSED_DATASET = Dataset(settings.processed_data_dir)
+PROCESSED_DATASET = Dataset(f"file://{settings.processed_data_dir}")
 logger = logging.getLogger(__name__)
 
 @dag(
@@ -63,7 +63,8 @@ def process_reviews_pipeline():
         files = glob.glob(os.path.join(raw_data_dir, "*.csv"))
 
         if not files:
-            return "log_empty_file"
+            from airflow.exceptions import AirflowSkipException
+            raise AirflowSkipException("No files found to process.")
             
         target_file = files[0]
         
@@ -71,7 +72,13 @@ def process_reviews_pipeline():
         context = get_current_context()
         context['ti'].xcom_push(key="current_file", value=target_file)
         
-        if os.path.getsize(target_file) == 0 or pd.read_csv(target_file, nrows=1).empty:
+        if os.path.getsize(target_file) == 0:
+            return "log_empty_file"
+            
+        try:
+            if pd.read_csv(target_file, nrows=1).empty:
+                return "log_empty_file"
+        except pd.errors.EmptyDataError:
             return "log_empty_file"
             
         return "transform_group.prepare_data"
@@ -115,7 +122,7 @@ def process_reviews_pipeline():
             input_path = ti.xcom_pull(task_ids='branch_check_empty', key='current_file')
             
             filename = os.path.basename(input_path)
-            processed_dir = os.path.dirname(settings.processed_data_dir)
+            processed_dir = settings.processed_data_dir
             output_path = os.path.join(processed_dir, f"processed_{filename}")
             
             transformer = ReviewDataTransformer(input_path=input_path, output_path=output_path)

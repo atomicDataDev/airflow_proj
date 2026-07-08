@@ -15,10 +15,13 @@ x-airflow-common:
     - ./dags:/opt/airflow/dags
     - ./src:/opt/airflow/src
     - ./data:/opt/airflow/data
+    - ./logs:/opt/airflow/logs
     - ./.env:/opt/airflow/.env
   depends_on:
     postgres:
       condition: service_healthy
+    mongo:
+      condition: service_started
 
 services:
   mongo:
