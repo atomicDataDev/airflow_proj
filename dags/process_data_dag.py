@@ -2,20 +2,20 @@
 DAG for processing raw review data using TaskFlow API.
 """
 
+import glob
 import logging
 import os
 import shutil
 from datetime import datetime, timedelta
 
-from airflow.decorators import dag, task, task_group
+import pandas as pd
 from airflow import Dataset
+from airflow.decorators import dag, task, task_group
 from airflow.operators.bash import BashOperator
 from airflow.sensors.filesystem import FileSensor
 
 from src import settings
 from src.services import ReviewDataTransformer
-import glob
-import pandas as pd
 
 PROCESSED_DATASET = Dataset(f"file://{settings.processed_data_dir}")
 logger = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 @dag(
     dag_id="process_reviews_data_taskflow",
     start_date=datetime(2026, 6, 15),
-    schedule_interval=timedelta(minutes=1),
+    schedule=timedelta(minutes=1),
     catchup=False,
     max_active_runs=1,
     max_active_tasks=1,
@@ -44,6 +44,7 @@ def process_reviews_pipeline():
         task_id="wait_for_file",
         fs_conn_id="fs_default",
         filepath=f"{settings.raw_data_dir}/*.csv",
+        allow_wildcards=True,
         poke_interval=60,
         mode="reschedule",
     )

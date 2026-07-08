@@ -5,6 +5,7 @@ import glob
 import os
 
 import pandas as pd
+from airflow.exceptions import AirflowSkipException
 
 from src.config import settings
 
@@ -14,6 +15,8 @@ logger = logging.getLogger(__name__)
 def check_file_empty(ti, **kwargs) -> str:
     """Checks if the raw data file is empty.
 
+    :param ti: The task instance, automatically injected by Airflow.
+    :type ti: airflow.models.TaskInstance
     :param kwargs: Airflow context arguments.
     :return: Identifier of the next task for branching (task_id).
     :rtype: str
@@ -22,7 +25,7 @@ def check_file_empty(ti, **kwargs) -> str:
     files = glob.glob(os.path.join(settings.raw_data_dir, "*.csv"))
     
     if not files:
-        return "log_empty_file"
+        raise AirflowSkipException("No CSV files found in raw directory.")
 
     target_file = files[0]
     
@@ -35,10 +38,17 @@ def check_file_empty(ti, **kwargs) -> str:
         )
         return "log_empty_file"
 
-    df = pd.read_csv(target_file, nrows=1)
-    if df.empty:
+    try:
+        df = pd.read_csv(target_file, nrows=1)
+        if df.empty:
+            logger.warning(
+                "File %s contains no data rows. Branching to log_empty_file.",
+                target_file,
+            )
+            return "log_empty_file"
+    except pd.errors.EmptyDataError:
         logger.warning(
-            "File %s contains no data rows. Branching to log_empty_file.",
+            "File %s raised EmptyDataError. Branching to log_empty_file.",
             target_file,
         )
         return "log_empty_file"
