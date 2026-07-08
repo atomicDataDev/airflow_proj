@@ -124,14 +124,17 @@ with DAG(
 
     log_empty = BashOperator(
         task_id="log_empty_file",
+        env={
+            "LOG_PATH": settings.empty_files_log_path,
+            "ARCHIVE_DIR": settings.archive_raw_dir,
+        },
         bash_command="""
     FILE_PATH="{{ ti.xcom_pull(task_ids='branch_check_empty', key='current_file') }}"
     FILENAME=$(basename "$FILE_PATH")
     TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-    ARCHIVE_PATH="/opt/airflow/data/archive/empty_${TIMESTAMP}_${FILENAME}"
-    
-    echo "$(date): File $FILENAME is empty or invalid" >> /opt/airflow/logs/empty_files.log
-    
+    ARCHIVE_PATH="${ARCHIVE_DIR}/${TIMESTAMP}_${FILENAME}"
+
+    echo "$(date): File $FILENAME is empty or invalid. Moved to $ARCHIVE_PATH" >> "$LOG_PATH"
     mv "$FILE_PATH" "$ARCHIVE_PATH"
     """
     )
